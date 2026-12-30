@@ -1,48 +1,150 @@
 
 from src.document_loader import load_documents
 from src.chunker import chunk_documents
+from src.embeddings import get_embedding_model
+
+from src.vector_store import (
+    create_vector_store,
+    save_vector_store,
+    load_vector_store,
+    vector_store_exists,
+    search_documents
+)
 
 
 DOCUMENTS_DIR = "data/documents"
+VECTOR_STORE_DIR = "vector_store"
+
+CHUNK_SIZE = 1000
+CHUNK_OVERLAP = 150
+
+TOP_K = 3
+
+
+def initialize_vector_store():
+
+    print("\nInitializing embedding model...")
+
+    embeddings = get_embedding_model()
+
+    if vector_store_exists(VECTOR_STORE_DIR):
+
+        print("\nLoading existing vector store...")
+
+        vector_store = load_vector_store(
+            embeddings=embeddings,
+            directory=VECTOR_STORE_DIR
+        )
+
+    else:
+
+        print("\nLoading documents...")
+
+        documents = load_documents(DOCUMENTS_DIR)
+
+        if not documents:
+            raise RuntimeError("No documents found.")
+
+        print(f"Total documents: {len(documents)}")
+
+        print("\nSplitting documents...")
+
+        chunks = chunk_documents(
+            documents=documents,
+            chunk_size=CHUNK_SIZE,
+            chunk_overlap=CHUNK_OVERLAP
+        )
+
+        if not chunks:
+            raise RuntimeError("No chunks generated.")
+
+        print(f"Total chunks: {len(chunks)}")
+
+        print("\nGenerating embeddings...")
+
+        vector_store = create_vector_store(
+            documents=chunks,
+            embeddings=embeddings
+        )
+
+        save_vector_store(
+            vector_store=vector_store,
+            directory=VECTOR_STORE_DIR
+        )
+
+    print("\nVector store initialized successfully.")
+
+    print(f"Total vectors: {vector_store.index.ntotal}")
+
+    print(f"Dimensions: {vector_store.index.d}")
+
+    return vector_store
 
 
 def main():
 
-    print("\nLoading documents...")
+    try:
 
-    documents = load_documents(DOCUMENTS_DIR)
+        vector_store = initialize_vector_store()
 
-    if not documents:
-        print("No documents found.")
-        return
+        print("\n" + "=" * 60)
+        print("LANGCHAIN VECTOR SEARCH SYSTEM")
+        print("=" * 60)
 
-    print(f"\nTotal documents: {len(documents)}")
+        print("\nType 'exit' to stop.")
 
-    print("\nSplitting documents...")
+        while True:
 
-    chunks = chunk_documents(
-        documents=documents,
-        chunk_size=1000,
-        chunk_overlap=150
-    )
+            query = input("\nYou: ").strip()
 
-    print(f"Total chunks: {len(chunks)}")
+            if query.lower() in ["exit", "quit"]:
 
-    print("\n" + "=" * 60)
-    print("SAMPLE CHUNKS")
-    print("=" * 60)
+                print("\nExiting application...")
+                break
 
-    for index, chunk in enumerate(chunks[:3], start=1):
+            if not query:
 
-        print(f"\nChunk {index}")
+                print("Please enter a query.")
+                continue
 
-        print("\nContent:")
-        print(chunk.page_content)
+            try:
 
-        print("\nMetadata:")
-        print(chunk.metadata)
+                results = search_documents(
+                    vector_store=vector_store,
+                    query=query,
+                    top_k=TOP_K
+                )
 
-        print("\n" + "-" * 60)
+                print("\nRetrieved Documents:")
+
+                for index, (document, score) in enumerate(
+                    results,
+                    start=1
+                ):
+
+                    print("\n" + "-" * 60)
+
+                    print(f"Result {index}")
+
+                    print(
+                        f"Similarity Score: {score:.4f}"
+                    )
+
+                    print("\nContent:")
+
+                    print(document.page_content)
+
+                    print("\nMetadata:")
+
+                    print(document.metadata)
+
+            except Exception as error:
+
+                print(f"Search error: {error}")
+
+    except Exception as error:
+
+        print(f"Initialization error: {error}")
 
 
 if __name__ == "__main__":

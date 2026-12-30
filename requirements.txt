@@ -1,0 +1,12 @@
+langchain-community 
+langchain-text-splitters 
+pymupdf 
+docx2txt 
+beautifulsoup4
+langchain 
+langchain-ollama 
+langgraph
+langchain-huggingface
+ sentence-transformers
+faiss-cpu 
+langchain-chroma    
