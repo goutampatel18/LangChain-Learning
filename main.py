@@ -7,9 +7,13 @@ from src.vector_store import (
     create_vector_store,
     save_vector_store,
     load_vector_store,
-    vector_store_exists,
-    search_documents
+    vector_store_exists
 )
+
+from src.retriever import get_retriever
+from src.prompt import get_rag_prompt
+from src.generator import get_llm
+from src.rag_chain import create_rag_chain
 
 
 DOCUMENTS_DIR = "data/documents"
@@ -19,6 +23,10 @@ CHUNK_SIZE = 1000
 CHUNK_OVERLAP = 150
 
 TOP_K = 3
+
+SEARCH_TYPE = "mmr"
+
+MODEL_NAME = "mistral:latest"
 
 
 def initialize_vector_store():
@@ -72,24 +80,68 @@ def initialize_vector_store():
             directory=VECTOR_STORE_DIR
         )
 
-    print("\nVector store initialized successfully.")
+    print(
+        f"\nTotal vectors: "
+        f"{vector_store.index.ntotal}"
+    )
 
-    print(f"Total vectors: {vector_store.index.ntotal}")
-
-    print(f"Dimensions: {vector_store.index.d}")
+    print(
+        f"Dimensions: "
+        f"{vector_store.index.d}"
+    )
 
     return vector_store
+
+
+def initialize_rag():
+
+    vector_store = initialize_vector_store()
+
+    print("\nInitializing retriever...")
+
+    retriever = get_retriever(
+        vector_store=vector_store,
+        search_type=SEARCH_TYPE,
+        top_k=TOP_K
+    )
+
+    print("Initializing prompt...")
+
+    prompt = get_rag_prompt()
+
+    print("Initializing LLM...")
+
+    llm = get_llm(
+        model_name=MODEL_NAME,
+        temperature=0.2
+    )
+
+    print("Creating RAG chain...")
+
+    rag_chain = create_rag_chain(
+        retriever=retriever,
+        prompt=prompt,
+        llm=llm
+    )
+
+    print("\nRAG system is ready!")
+
+    return rag_chain
 
 
 def main():
 
     try:
 
-        vector_store = initialize_vector_store()
+        rag_chain = initialize_rag()
 
         print("\n" + "=" * 60)
-        print("LANGCHAIN VECTOR SEARCH SYSTEM")
+        print("          LANGCHAIN RAG SYSTEM")
         print("=" * 60)
+
+        print(f"\nModel: {MODEL_NAME}")
+        print(f"Search type: {SEARCH_TYPE}")
+        print(f"Top K: {TOP_K}")
 
         print("\nType 'exit' to stop.")
 
@@ -99,52 +151,39 @@ def main():
 
             if query.lower() in ["exit", "quit"]:
 
-                print("\nExiting application...")
+                print("\nExiting RAG system...")
                 break
 
             if not query:
 
-                print("Please enter a query.")
+                print("Please enter a question.")
                 continue
 
             try:
 
-                results = search_documents(
-                    vector_store=vector_store,
-                    query=query,
-                    top_k=TOP_K
+                print(
+                    "\nAssistant: ",
+                    end="",
+                    flush=True
                 )
 
-                print("\nRetrieved Documents:")
-
-                for index, (document, score) in enumerate(
-                    results,
-                    start=1
-                ):
-
-                    print("\n" + "-" * 60)
-
-                    print(f"Result {index}")
+                for chunk in rag_chain.stream(query):
 
                     print(
-                        f"Similarity Score: {score:.4f}"
+                        chunk,
+                        end="",
+                        flush=True
                     )
 
-                    print("\nContent:")
-
-                    print(document.page_content)
-
-                    print("\nMetadata:")
-
-                    print(document.metadata)
+                print()
 
             except Exception as error:
 
-                print(f"Search error: {error}")
+                print(f"\nGeneration error: {error}")
 
     except Exception as error:
 
-        print(f"Initialization error: {error}")
+        print(f"\nInitialization error: {error}")
 
 
 if __name__ == "__main__":
